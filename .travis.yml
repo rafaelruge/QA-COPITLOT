@@ -1,0 +1,36 @@
+# Pipeline de integración continua de NexusQA en Travis CI
+# Mismo flujo que Jenkins y GitHub Actions: construir las dos imágenes,
+# levantar los contenedores y probar la comunicación api -> sqlserver.
+os: linux
+dist: jammy
+language: shell
+
+services:
+  - docker
+
+env:
+  global:
+    - API_PORT=5199
+    - COMPOSE_PROJECT_NAME=nexusqa-travis
+
+before_install:
+  # Crea el .env de prueba (los valores reales de producción van en Settings > Environment Variables de Travis)
+  - cp .env.example .env
+  - docker compose version
+
+install:
+  # Valida el compose y construye las imágenes de los DOS servicios (api y sqlserver)
+  - docker compose config --quiet
+  - docker compose build api sqlserver
+  - docker image ls --filter reference="nexusqa-api" --filter reference="nexusqa-sqlserver"
+
+script:
+  # Levanta los contenedores, espera a que estén saludables y ejecuta la prueba de ida y vuelta
+  - docker compose up -d --wait
+  - bash scripts/prueba-nexusqa.sh
+
+after_failure:
+  - docker compose logs --no-color
+
+after_script:
+  - docker compose down -v
