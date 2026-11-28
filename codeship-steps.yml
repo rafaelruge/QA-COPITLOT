@@ -1,0 +1,12 @@
+# REFERENCIA (CodeShip Pro retirado): pasos equivalentes a las etapas Build y Test de Jenkins.
+- name: build
+  type: parallel
+  steps:
+    - service: api
+      command: "true"
+    - service: sqlserver
+      command: "true"
+- name: prueba-api-sqlserver
+  service: pruebas
+  # Comprueba que la API responde y llega a SQL Server por el nombre del servicio
+  command: sh -c "for i in $(seq 1 60); do curl -fsS http://api:8080/health && exit 0; sleep 2; done; exit 1"

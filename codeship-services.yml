@@ -1,0 +1,26 @@
+# REFERENCIA: CloudBees retiró CodeShip y ya no admite cuentas nuevas.
+# Este archivo muestra cómo se definiría NexusQA en CodeShip Pro (formato tipo docker-compose).
+# La integración activa equivalente está en .github/workflows/nexusqa-ci.yml (GitHub Actions).
+api:
+  build:
+    context: ./QACopilot
+    dockerfile: Dockerfile
+    image: nexusqa-api
+  encrypted_env_file: codeship.env.encrypted   # MSSQL_SA_PASSWORD, JWT_SECRET_KEY, ENCRYPTION_KEY
+  environment:
+    ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=NexusQA;User Id=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True;Encrypt=False;"
+    Database__ApplyMigrations: "true"
+  depends_on:
+    - sqlserver
+
+sqlserver:
+  build:
+    context: ./sqlserver
+    dockerfile: Dockerfile
+    image: nexusqa-sqlserver
+  encrypted_env_file: codeship.env.encrypted
+
+pruebas:
+  image: curlimages/curl:8.10.1
+  depends_on:
+    - api
