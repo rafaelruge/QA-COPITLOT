@@ -1,0 +1,95 @@
+# Pipeline de integración continua de NexusQA en CircleCI (segundo servicio en la nube, en lugar de CodeShip)
+# Flujo: construir las imágenes de los dos servicios -> levantar los contenedores -> prueba api -> sqlserver
+#        -> (solo en main y en tags vX.Y.Z) publicar las imágenes en GitHub Container Registry (ghcr.io).
+#
+# Variables que se configuran en CircleCI > Project Settings > Environment Variables (nunca en el repo):
+#   GHCR_USER   usuario de GitHub (rafaelruge)
+#   GHCR_TOKEN  token personal de GitHub con el permiso write:packages
+version: 2.1
+
+executors:
+  maquina-docker:
+    machine:
+      image: ubuntu-2204:current   # VM con Docker y Docker Compose instalados
+    resource_class: medium
+
+jobs:
+  construir-y-probar:
+    executor: maquina-docker
+    steps:
+      - checkout
+      - run:
+          name: Crear .env de prueba a partir de .env.example
+          command: cp .env.example .env
+      - run:
+          name: Validar docker-compose.yml
+          command: docker compose config --quiet
+      - run:
+          name: Construir las imágenes de los dos servicios (api y sqlserver)
+          command: |
+            docker compose build api sqlserver
+            docker image ls --filter reference="nexusqa-api" --filter reference="nexusqa-sqlserver"
+      - run:
+          name: Levantar los contenedores y esperar a que estén saludables
+          command: docker compose up -d --wait
+      - run:
+          name: Prueba de comunicación api -> sqlserver (registro e inicio de sesión)
+          command: |
+            mkdir -p resultados
+            bash scripts/prueba-nexusqa.sh 2>&1 | tee resultados/prueba-nexusqa.log
+      - run:
+          name: Logs de los contenedores si algo falla
+          when: on_fail
+          command: docker compose logs --no-color | tee resultados/docker-compose.log
+      - store_artifacts:
+          path: resultados
+      - run:
+          name: Apagar y limpiar
+          when: always
+          command: docker compose down -v
+      # Guarda las imágenes ya probadas para que el job de publicación no las vuelva a construir
+      - run:
+          name: Exportar las imágenes probadas
+          command: |
+            mkdir -p imagenes
+            docker save nexusqa-api:1.0.0 nexusqa-sqlserver:1.0.0 | gzip > imagenes/nexusqa.tar.gz
+      - persist_to_workspace:
+          root: .
+          paths: [imagenes]
+
+  publicar-ghcr:
+    executor: maquina-docker
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Publicar las imágenes en GitHub Container Registry
+          command: |
+            gunzip -c imagenes/nexusqa.tar.gz | docker load
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            # Etiquetas: versión del tag (si existe), "latest" en main y el número de build de CircleCI
+            ETIQUETAS="build-${CIRCLE_BUILD_NUM}"
+            if [ -n "${CIRCLE_TAG:-}" ]; then ETIQUETAS="$ETIQUETAS ${CIRCLE_TAG#v}"; else ETIQUETAS="$ETIQUETAS latest"; fi
+            for svc in api sqlserver; do
+              for etq in $ETIQUETAS; do
+                docker tag "nexusqa-${svc}:1.0.0" "ghcr.io/rafaelruge/nexusqa-${svc}:${etq}"
+                docker push "ghcr.io/rafaelruge/nexusqa-${svc}:${etq}"
+              done
+            done
+            docker logout ghcr.io
+
+workflows:
+  nexusqa-ci:
+    jobs:
+      # Corre en cada push de cualquier rama y en cada tag de versión
+      - construir-y-probar:
+          filters:
+            tags:
+              only: /^v\d+\.\d+\.\d+$/
+      - publicar-ghcr:
+          requires: [construir-y-probar]
+          filters:
+            branches:
+              only: main
+            tags:
+              only: /^v\d+\.\d+\.\d+$/
