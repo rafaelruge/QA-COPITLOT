@@ -111,4 +111,23 @@ docker compose -f docker-compose.jenkins.yml up -d --build
 
 El job `NexusQA - CI` revisa GitHub cada 2 minutos (Poll SCM) y lanza el pipeline cuando hay commits nuevos.
 
-Prueba de disparo autom�tico de Jenkins.
+Prueba de disparo automático de Jenkins.
+
+## Entrega proyecto 3: plataforma integrada (Jenkins + CI en la nube)
+
+El mismo flujo (construir las imágenes de **api** y **sqlserver**, levantar los contenedores y
+probar la comunicación api → sqlserver) corre en tres herramientas:
+
+| Herramienta | Archivo | Cuándo corre | Extra |
+|-------------|---------|--------------|-------|
+| Jenkins (local, Docker-in-Docker) | `Jenkinsfile` | Poll SCM cada 2 min sobre `main` | Artefactos `*.log` |
+| GitHub Actions (1.er servicio en la nube) | `.github/workflows/nexusqa-ci.yml` | Cada push y pull request | Logs si falla |
+| CircleCI (2.º servicio, en lugar de CodeShip) | `.circleci/config.yml` | Cada push y tag `vX.Y.Z` | Publica las imágenes en `ghcr.io/rafaelruge` desde `main` y los tags |
+
+- `sqlserver/Dockerfile`: imagen propia de SQL Server (FROM la oficial de Microsoft), así los
+  pipelines construyen las imágenes de los dos servicios.
+- `.travis.yml`: configuración equivalente para Travis CI (travis-ci.com ya no tiene plan gratuito
+  permanente; queda lista para quien tenga créditos).
+- `codeship-services.yml` y `codeship-steps.yml`: referencia de CodeShip Pro, retirado por CloudBees
+  el 31 de enero de 2026.
+- `CHANGELOG.md`: historial de versiones (versionado semántico, tags `v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.2.0`).
