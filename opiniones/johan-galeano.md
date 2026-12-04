@@ -12,4 +12,4 @@ Montar Jenkins con Docker-in-Docker: los contenedores no quedan en localhost sin
 
 ## ¿Qué usarías en un proyecto real?
 
-Jenkins solo si el pipeline tiene que llegar a servidores internos; para lo demás preferiría un servicio en la nube que no hay que mantener.
+Jenkins solo si el pipeline tiene que llegar a servidores internos; para lo demás preferiría un servicio en la nube que no hay que mantener
