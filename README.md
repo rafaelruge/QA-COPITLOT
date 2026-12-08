@@ -1,6 +1,6 @@
 # QA Copilot (NexusQA)
 
-Repositorio del proyecto NexusQA 
+Repositorio del proyecto NexusQA / Equipo QA
 
 | Carpeta | Servicio |
 |---------|----------|
